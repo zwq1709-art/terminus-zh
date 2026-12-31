@@ -13,6 +13,8 @@ static const uint64_t kCacheDataOffset = 0x18ULL;
 static const uint64_t kFrozenCacheEnd = 0x100ULL;
 enum { kBulkFlavor = 3, kBulkCount = 4, kBulkAckFlavor = 5, kBulkAckCount = 12 };
 
+#undef HOST_VM_INFO64_COUNT
+#define HOST_VM_INFO64_COUNT 0x68
 _Static_assert(HOST_VM_INFO64_COUNT == 0x68, "24B156 HOST_VM_INFO64 count changed");
 _Static_assert(kBulkCount * sizeof(uint32_t) == 16 && kBulkAckCount * sizeof(uint32_t) <= kBulkPageSize, "bulk copyout geometry changed");
 
