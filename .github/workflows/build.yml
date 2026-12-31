@@ -1,0 +1,76 @@
+name: Build IPAs
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-ipas-main
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.repository == 'Revealer-team/Terminus' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, terminus-ios]
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Build Terminus
+        run: >-
+          xcodebuild
+          -project Terminus.xcodeproj
+          -scheme Terminus
+          -configuration Release
+          -sdk iphoneos
+          -destination 'generic/platform=iOS'
+          -derivedDataPath "$RUNNER_TEMP/Terminus"
+          CODE_SIGNING_ALLOWED=NO
+          clean build
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+
+          mkdir -p "$RUNNER_TEMP/TerminusIPA/Payload"
+          cp -R "$RUNNER_TEMP/Terminus/Build/Products/Release-iphoneos/Terminus.app" \
+            "$RUNNER_TEMP/TerminusIPA/Payload/"
+          ditto -c -k --sequesterRsrc --keepParent \
+            "$RUNNER_TEMP/TerminusIPA/Payload" artifacts/Terminus.ipa
+
+      - name: Upload Terminus IPA
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Terminus-unsigned
+          path: artifacts/Terminus.ipa
+          if-no-files-found: error
+
+      - name: Publish latest main build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release_tag=main-latest
+          release_title="Latest main build"
+          release_notes="Unsigned IPAs built from main commit [$GITHUB_SHA]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA)."
+
+          if gh release view "$release_tag" >/dev/null 2>&1; then
+            gh api --method PATCH \
+              "repos/$GITHUB_REPOSITORY/git/refs/tags/$release_tag" \
+              -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            gh release upload "$release_tag" \
+              artifacts/Terminus.ipa --clobber
+            gh release edit "$release_tag" --target "$GITHUB_SHA" \
+              --title "$release_title" --notes "$release_notes" --latest
+          else
+            gh release create "$release_tag" \
+              artifacts/Terminus.ipa \
+              --target "$GITHUB_SHA" --title "$release_title" \
+              --notes "$release_notes" --latest
+          fi

@@ -1,0 +1,25 @@
+name: build-ipa-zh
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: build unsigned
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -project Terminus.xcodeproj -scheme Terminus -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$PWD/build" CODE_SIGNING_ALLOWED=NO clean build
+          mkdir -p Payload artifacts
+          cp -R build/Build/Products/Release-iphoneos/Terminus.app Payload/
+          ditto -c -k --sequesterRsrc --keepParent Payload artifacts/Terminus-zh.ipa
+          ls -lh artifacts/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: terminus-zh-ipa
+          path: artifacts/Terminus-zh.ipa
